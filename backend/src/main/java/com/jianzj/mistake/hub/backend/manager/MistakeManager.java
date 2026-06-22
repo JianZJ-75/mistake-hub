@@ -78,6 +78,10 @@ public class MistakeManager {
                     .build();
             reviewRecordService.createRecord(initialRecord);
         }
+
+        // 清除当日复习缓存：新错题 nextReviewTime=now() 应被纳入今日计划，
+        // 否则 todayTasks 命中旧缓存导致用户看不到刚录入的题，与 delete 路径保持镜像
+        reviewScheduleService.evictDailyCache(threadStorageUtil.getCurAccountId());
     }
 
     /**
