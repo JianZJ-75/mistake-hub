@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef } from 'react'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { View, Text, Image, Textarea } from '@tarojs/components'
-import { reviewToday, reviewSubmit } from '../../service/review'
+import { reviewToday, reviewSubmit, reviewSkip } from '../../service/review'
 import { uploadImage } from '../../service/upload'
 import { statsReviewIntervals } from '../../service/stats'
 import { ReviewTaskResp, ReviewSubmitResp } from '../../types'
@@ -116,10 +116,38 @@ const ReviewPage = () => {
     }
   }
 
+  const handleSkip = async (mistakeId: number) => {
+
+    if (submitting) return
+    const confirm = await Taro.showModal({
+      title: '跳过本次复习？',
+      content: '本次不计入掌握度，明天会再次出现。',
+      confirmText: '跳过',
+      cancelText: '取消',
+    })
+    if (!confirm.confirm) return
+    setSubmitting(true)
+    try {
+      await reviewSkip(mistakeId)
+      setTasks(prev => prev.map(t =>
+        t.mistakeId === mistakeId ? { ...t, planStatus: 'SKIPPED' } : t
+      ))
+      setTimeout(() => {
+        setExpandedId(null)
+      }, 1500)
+    } catch {
+      // request.ts 已处理 toast
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   // ===== 统计数据 =====
   const total = tasks.length
   const completed = tasks.filter(t => t.planStatus === 'COMPLETED').length
-  const pending = total - completed
+  const skipped = tasks.filter(t => t.planStatus === 'SKIPPED').length
+  const handled = completed + skipped
+  const pending = total - handled
   const allDone = total > 0 && pending === 0
 
   // ===== 完成总结数据 =====
@@ -135,12 +163,12 @@ const ReviewPage = () => {
       <View className='progress-bar-section'>
         <View className='progress-info'>
           <Text className='progress-text'>今日进度</Text>
-          <Text className='progress-num'>{completed}/{total}</Text>
+          <Text className='progress-num'>{handled}/{total}</Text>
         </View>
         <View className='progress-track'>
           <View
             className='progress-fill'
-            style={{ width: total > 0 ? `${(completed / total) * 100}%` : '0%' }}
+            style={{ width: total > 0 ? `${(handled / total) * 100}%` : '0%' }}
           />
         </View>
       </View>
@@ -186,6 +214,12 @@ const ReviewPage = () => {
                   </View>
                 </>
               )}
+              {skipped > 0 && (
+                <View className='summary-stat'>
+                  <Text className='summary-stat-num'>{skipped}</Text>
+                  <Text className='summary-stat-label'>已跳过</Text>
+                </View>
+              )}
             </View>
           </View>
         )}
@@ -197,6 +231,8 @@ const ReviewPage = () => {
           const mastery = getMasteryInfo(task.masteryLevel || 0)
           const isExpanded = expandedId === task.mistakeId
           const isDone = task.planStatus === 'COMPLETED'
+          const isSkipped = task.planStatus === 'SKIPPED'
+          const isHandled = isDone || isSkipped
           // feedback 优先取本地（刚提交时的完整返回），否则从 task 字段回填（切页回来场景）
           const localFeedback = feedbackMap[task.mistakeId]
           const feedback: Pick<ReviewSubmitResp, 'masteryBefore' | 'masteryAfter' | 'reviewStageAfter' | 'intervalDays'> | undefined =
@@ -212,18 +248,19 @@ const ReviewPage = () => {
             <View key={task.mistakeId} className='task-card'>
               {/* 卡片头部（点击展开） */}
               <View
-                className={`task-header ${isDone ? 'task-done' : ''}`}
-                onClick={() => !isDone && handleExpand(task.mistakeId)}
+                className={`task-header ${isDone ? 'task-done' : ''} ${isSkipped ? 'task-skipped' : ''}`}
+                onClick={() => !isHandled && handleExpand(task.mistakeId)}
               >
                 <View className='task-header-left'>
-                  <Text className={`status-dot ${isDone ? 'dot-done' : 'dot-pending'}`} />
-                  <Text className={`task-title ${isDone ? 'task-title-muted' : ''}`}>
+                  <Text className={`status-dot ${isDone ? 'dot-done' : isSkipped ? 'dot-skipped' : 'dot-pending'}`} />
+                  <Text className={`task-title ${isHandled ? 'task-title-muted' : ''}`}>
                     {task.title}
                   </Text>
                 </View>
                 <View className='task-header-right'>
                   <Text className={`mastery-badge ${mastery.cls}`}>{mastery.label}</Text>
                   {isDone && <Text className='status-tag tag-done'>已完成</Text>}
+                  {isSkipped && <Text className='status-tag tag-skipped'>已跳过</Text>}
                 </View>
               </View>
 
@@ -237,7 +274,7 @@ const ReviewPage = () => {
               )}
 
               {/* 展开详情区 */}
-              {isExpanded && !isDone && (
+              {isExpanded && !isHandled && (
                 <View className='task-detail'>
                   {/* 记忆保持率指示器 */}
                   {(() => {
@@ -352,6 +389,13 @@ const ReviewPage = () => {
                         >
                           <Text className='answer-btn-text'>答错 ✗</Text>
                         </View>
+                      </View>
+
+                      {/* 跳过入口 */}
+                      <View className='skip-row'>
+                        <Text className='skip-link' onClick={() => handleSkip(task.mistakeId)}>
+                          跳过本次
+                        </Text>
                       </View>
                     </View>
                   )}

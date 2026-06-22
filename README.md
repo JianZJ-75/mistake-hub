@@ -38,7 +38,7 @@ Maven 依赖方向：`backend → common → dependencies`
 
 ## 快速开始
 
-> 详细的保姆级安装步骤请查看 [部署指南](docs/部署指南.md)。
+> 详细的开发环境搭建与生产环境部署步骤请查看 [部署指南](docs/部署指南.md)。
 
 ### 前置条件
 
@@ -111,6 +111,6 @@ http://localhost:18080/actuator/swagger-ui/index.html
 ## 项目文档
 
 - [架构设计](ARCHITECTURE.md) - 技术栈、模块结构、核心业务流程
-- [部署指南](docs/部署指南.md) - 保姆级环境搭建与启动教程
+- [部署指南](docs/部署指南.md) - 开发环境搭建与生产环境部署完整教程
 - [实施规划](md/实施规划.md) - 迭代计划与任务清单
 - [编码规范](CLAUDE.md) - 后端 Java + 前端 TypeScript 编码标准
